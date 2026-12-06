@@ -1,13 +1,12 @@
 'use client'
 
-import { BookOpen, FileUp, GraduationCap, LucideIcon } from "lucide-react"
+import { BookOpen, FileUp, LucideIcon } from "lucide-react"
 
-export type LabTab = "practicas" | "presentar-practicas" | "liberacion"
+export type LabTab = "practicas" | "presentar-practicas"
 
 const TABS: { value: LabTab; label: string; shortLabel: string; icon: LucideIcon }[] = [
   { value: "practicas", label: "Prácticas", shortLabel: "Prácticas", icon: BookOpen },
   { value: "presentar-practicas", label: "Presentaciones", shortLabel: "Presentar", icon: FileUp },
-  { value: "liberacion", label: "Liberación", shortLabel: "Liberación", icon: GraduationCap },
 ]
 
 export function LaboratorioTabs({

@@ -1,0 +1,310 @@
+'use client'
+
+/**
+ * Modo seguro del examen: bloqueo al salir y frenos contra copiar, capturar,
+ * imprimir o leer la página con herramientas.
+ *
+ * Nada de esto es inviolable: es código que corre en el navegador del estudiante.
+ * Lo que cuenta lo decide el servidor (registrar_evento_examen): la penalización
+ * se descuenta de su reloj, recargar o cerrar la página se cobra al volver, y la
+ * respuesta correcta nunca llega al navegador. Aquí se detecta, se avisa y se
+ * deja constancia para el auxiliar.
+ */
+
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { supabase } from '@/lib/supabase'
+import { Button } from '@/components/ui/button'
+import { ShieldAlert } from 'lucide-react'
+
+/** Salir del examen: el servidor descuenta la penalización. */
+type MotivoSalida = 'pestana' | 'ventana' | 'atras'
+/** Solo se anotan para el auxiliar. */
+type MotivoAviso = 'webdriver' | 'captura' | 'copiar' | 'impresion' | 'devtools'
+
+type RespuestaEvento = {
+  penalizado: boolean
+  penalizacion_minutos: number
+  salidas: number
+  segundos_penalizados: number
+  finalizado: boolean
+  segundos_restantes: number
+  segundos_pregunta: number | null
+}
+
+export type Advertencia = {
+  motivo: MotivoSalida
+  /** null mientras el servidor responde. */
+  penalizado: boolean | null
+  salidas: number
+}
+
+const MENSAJE_SALIDA: Record<MotivoSalida, string> = {
+  pestana: 'Cambiaste de pestaña o de app.',
+  ventana: 'Saliste de la ventana del examen.',
+  atras: 'Intentaste salir del examen.',
+}
+
+/** Atajos de las herramientas de desarrollador, ver código fuente, guardar e imprimir. */
+function atajoBloqueado(e: KeyboardEvent): MotivoAviso | null {
+  const k = e.key.toLowerCase()
+  const mod = e.ctrlKey || e.metaKey
+  if (k === 'f12') return 'devtools'
+  if (mod && e.shiftKey && ['i', 'j', 'c', 'k'].includes(k)) return 'devtools'
+  if (mod && e.altKey && ['i', 'j', 'c', 'u'].includes(k)) return 'devtools'
+  if (mod && (k === 'u' || k === 's')) return 'devtools'
+  if (mod && k === 'p') return 'impresion'
+  if (mod && ['c', 'x', 'a'].includes(k)) return 'copiar'
+  return null
+}
+
+export function useModoSeguro({
+  intentoId,
+  dispositivo,
+  activo,
+  salidasIniciales,
+  onTiempo,
+}: {
+  intentoId: string
+  dispositivo?: string
+  /** Penalización > 0: bloqueo y descuento al salir. */
+  activo: boolean
+  salidasIniciales: number
+  /** El servidor recortó el tiempo: general y de la pregunta. */
+  onTiempo: (segundos: number, segundosPregunta: number | null) => void
+}) {
+  const [advertencia, setAdvertencia] = useState<Advertencia | null>(null)
+  const [salidas, setSalidas] = useState(salidasIniciales)
+  const detenido = useRef(false)
+  const ultimoEnvio = useRef<Record<string, number>>({})
+  const ultimaSalida = useRef(0)
+
+  const enviar = useCallback(
+    async (motivo: MotivoSalida | MotivoAviso): Promise<RespuestaEvento | null> => {
+      const ahora = Date.now()
+      if (ahora - (ultimoEnvio.current[motivo] ?? 0) < 3000) return null
+      ultimoEnvio.current[motivo] = ahora
+      const { data, error } = await supabase.rpc('registrar_evento_examen', {
+        p_intento: intentoId,
+        p_motivo: motivo,
+        p_dispositivo: dispositivo,
+      })
+      if (error) {
+        console.error(error)
+        return null
+      }
+      const r = data as RespuestaEvento
+      setSalidas(r.salidas)
+      onTiempo(r.segundos_restantes, r.segundos_pregunta ?? null)
+      return r
+    },
+    [intentoId, dispositivo, onTiempo],
+  )
+
+  /** Una salida: bloquea la pantalla y la cobra en el servidor. */
+  const salir = useCallback(
+    async (motivo: MotivoSalida) => {
+      if (!activo || detenido.current) return
+      // Salir dispara varios eventos a la vez (blur y pestaña oculta): se
+      // muestran y se cobran como uno solo.
+      const ahora = Date.now()
+      const repetida = ahora - ultimaSalida.current < 3000
+      ultimaSalida.current = ahora
+      setAdvertencia((prev) => prev ?? { motivo, penalizado: null, salidas })
+      if (repetida) return
+      const r = await enviar(motivo)
+      setAdvertencia((prev) =>
+        prev
+          ? {
+              ...prev,
+              penalizado: r ? r.penalizado : false,
+              salidas: r ? r.salidas : prev.salidas,
+            }
+          : prev,
+      )
+    },
+    [activo, enviar, salidas],
+  )
+
+  const avisar = useCallback(
+    (motivo: MotivoAviso) => {
+      if (detenido.current) return
+      void enviar(motivo)
+    },
+    [enviar],
+  )
+
+  const volver = useCallback(() => setAdvertencia(null), [])
+
+  /** Al terminar: deja de vigilar sin penalizar. */
+  const detener = useCallback(() => {
+    detenido.current = true
+    setAdvertencia(null)
+  }, [])
+
+  // Frenos que valen siempre: copiar, imprimir, capturas y atajos.
+  useEffect(() => {
+    const bloquear = (e: Event) => e.preventDefault()
+    // En captura y sin propagar: si no, el editor de código pondría el texto en
+    // el portapapeles con su propio manejador antes de que se bloquee.
+    const alCopiar = (e: Event) => {
+      e.preventDefault()
+      e.stopPropagation()
+      avisar('copiar')
+    }
+    const alTecla = (e: KeyboardEvent) => {
+      const motivo = atajoBloqueado(e)
+      if (motivo) {
+        e.preventDefault()
+        e.stopPropagation()
+        avisar(motivo)
+      }
+    }
+    const alSoltar = (e: KeyboardEvent) => {
+      // La tecla de captura no se puede impedir; se vacía el portapapeles y se anota.
+      if (e.key === 'PrintScreen') {
+        void navigator.clipboard?.writeText('').catch(() => undefined)
+        avisar('captura')
+      }
+    }
+    const alImprimir = () => avisar('impresion')
+
+    document.addEventListener('copy', alCopiar, true)
+    document.addEventListener('cut', alCopiar, true)
+    document.addEventListener('contextmenu', bloquear)
+    document.addEventListener('dragstart', bloquear)
+    document.addEventListener('selectstart', bloquear)
+    window.addEventListener('keydown', alTecla, true)
+    window.addEventListener('keyup', alSoltar, true)
+    window.addEventListener('beforeprint', alImprimir)
+
+    // Navegador manejado por un programa (Selenium, Puppeteer, Playwright...).
+    const bot = navigator.webdriver ? setTimeout(() => avisar('webdriver'), 0) : undefined
+
+    return () => {
+      clearTimeout(bot)
+      document.removeEventListener('copy', alCopiar, true)
+      document.removeEventListener('cut', alCopiar, true)
+      document.removeEventListener('contextmenu', bloquear)
+      document.removeEventListener('dragstart', bloquear)
+      document.removeEventListener('selectstart', bloquear)
+      window.removeEventListener('keydown', alTecla, true)
+      window.removeEventListener('keyup', alSoltar, true)
+      window.removeEventListener('beforeprint', alImprimir)
+    }
+  }, [avisar])
+
+  // Vigilancia de salidas: solo con modo seguro.
+  useEffect(() => {
+    if (!activo) return
+
+    const alVisibilidad = () => {
+      if (document.visibilityState === 'hidden') void salir('pestana')
+    }
+    const alPerderFoco = () => void salir('ventana')
+    // Cerrar o recargar: el navegador pregunta "¿Salir del sitio?". Si sale igual,
+    // el servidor cobra la salida cuando vuelva a abrir el examen.
+    const alCerrar = (e: BeforeUnloadEvent) => {
+      if (detenido.current) return
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    // Botón atrás: se vuelve a empujar la página para quedarse en el examen.
+    const alAtras = () => {
+      if (detenido.current) return
+      // Se copia el estado de Next.js: uno ajeno haría que recargue la página.
+      history.pushState(history.state, '', location.href)
+      void salir('atras')
+    }
+    // Enlaces del menú lateral u otros: no se navega y cuenta como intento de salir.
+    const alClic = (e: MouseEvent) => {
+      if (detenido.current) return
+      const enlace = (e.target as Element | null)?.closest?.('a[href]')
+      if (!enlace || enlace.closest('[data-examen]')) return
+      e.preventDefault()
+      e.stopPropagation()
+      void salir('atras')
+    }
+
+    history.pushState(history.state, '', location.href)
+
+    document.addEventListener('visibilitychange', alVisibilidad)
+    window.addEventListener('blur', alPerderFoco)
+    window.addEventListener('beforeunload', alCerrar)
+    window.addEventListener('popstate', alAtras)
+    document.addEventListener('click', alClic, true)
+    return () => {
+      document.removeEventListener('visibilitychange', alVisibilidad)
+      window.removeEventListener('blur', alPerderFoco)
+      window.removeEventListener('beforeunload', alCerrar)
+      window.removeEventListener('popstate', alAtras)
+      document.removeEventListener('click', alClic, true)
+    }
+  }, [activo, salir])
+
+  return {
+    advertencia,
+    bloqueado: activo && advertencia !== null,
+    salidas,
+    volver,
+    detener,
+  }
+}
+
+/** Cubre el examen tras una salida, hasta que vuelva. */
+export function PantallaBloqueo({
+  advertencia,
+  penalizacionMinutos,
+  salidas,
+  onVolver,
+}: {
+  advertencia: Advertencia
+  penalizacionMinutos: number
+  salidas: number
+  onVolver: () => void
+}) {
+  return (
+    <div
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="bloqueo-titulo"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-background/98 p-4 backdrop-blur-md"
+    >
+      <div className="w-full max-w-sm space-y-4 rounded-2xl border border-red-200 bg-card p-6 text-center shadow-xl dark:border-red-900">
+        <ShieldAlert className="mx-auto h-12 w-12 text-red-500" />
+        <h2 id="bloqueo-titulo" className="text-lg font-bold">
+          No puedes salir del examen
+        </h2>
+        <p className="text-sm text-muted-foreground">{MENSAJE_SALIDA[advertencia.motivo]}</p>
+        <p className="rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 dark:bg-red-950/40 dark:text-red-400">
+          {advertencia.penalizado === null
+            ? 'Registrando...'
+            : advertencia.penalizado
+              ? `−${penalizacionMinutos} min`
+              : 'Registrado'}{' '}
+          · Salidas: {advertencia.salidas || salidas}
+        </p>
+        <Button className="w-full" onClick={onVolver}>
+          Volver al examen
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Nombre y CI repetidos sobre el examen: una captura o una foto que circule
+ * queda identificada.
+ */
+export function MarcaDeAgua({ texto }: { texto: string }) {
+  if (!texto) return null
+  const seguro = texto.replace(/[<>&"']/g, '')
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='340' height='200'><text x='0' y='120' transform='rotate(-24 170 100)' font-family='sans-serif' font-size='15' fill='rgb(128,128,128)' fill-opacity='0.13'>${seguro}</text></svg>`
+  return (
+    <div
+      aria-hidden="true"
+      data-marca
+      className="pointer-events-none fixed inset-0 z-[5] select-none"
+      style={{ backgroundImage: `url("data:image/svg+xml,${encodeURIComponent(svg)}")` }}
+    />
+  )
+}

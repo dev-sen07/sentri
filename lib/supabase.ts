@@ -180,7 +180,12 @@ export type VistaCalificacionesRow = {
   puntos_extra: number
   puntos_actividades: number
   puntos_presentaciones: number
+  /** Con liberación: la nota del examen; todo lo demás cuenta 0. */
   nota_final: number
+  /** Inscrito en el examen de liberación. */
+  liberacion: boolean
+  /** null mientras no lo rinda. */
+  nota_liberacion: number | null
 }
 
 export type PeriodoParcialRow = {
@@ -205,6 +210,8 @@ export type ClaseJustificadaRow = {
 
 export type RecuperacionRow = {
   id: string
+  /** 'liberacion' reemplaza toda la nota en vez de sumar a extras. */
+  tipo: 'recuperacion' | 'liberacion'
   titulo: string
   puntos: number
   duracion_minutos: number
@@ -214,6 +221,12 @@ export type RecuperacionRow = {
   max_intentos: number
   /** Después de esta fecha nadie puede empezar. */
   fecha_limite: string | null
+  /** Antes de esta fecha nadie puede empezar. null = ya. */
+  disponible_desde: string | null
+  /** Liberación: cierre de inscripciones. null = hasta la fecha límite. */
+  inscripcion_hasta: string | null
+  /** Modo seguro: minutos que cuesta cada salida. 0 = desactivado. */
+  penalizacion_minutos: number
   /** Parcial al que suma, hasta su tope; el excedente va al siguiente. null = por fecha. */
   parcial: 1 | 2 | 3 | null
   activa: boolean
@@ -229,6 +242,8 @@ export type RecuperacionPreguntaRow = {
   codigo: string | null
   opciones: string[]
   correcta: number
+  /** Segundos para responderla; null = usa el reparto del tiempo del examen. */
+  tiempo_segundos: number | null
 }
 
 export type RecuperacionIntentoRow = {
@@ -242,6 +257,47 @@ export type RecuperacionIntentoRow = {
   correctas: number | null
   total_preguntas: number | null
   puntos_obtenidos: number | null
+  /** Liberación: desde dónde se empezó. */
+  dispositivo: string | null
+  ip: string | null
+  /** false = la huella del equipo no es la registrada al inscribirse. */
+  huella_coincide: boolean | null
+  /** Modo seguro: salidas cobradas y tiempo descontado. */
+  salidas: number
+  segundos_penalizados: number
+  /** Todo lo que avisó el navegador (y el servidor), cobrado o no. */
+  eventos: EventoExamen[]
+}
+
+export type EventoExamen = {
+  t: string
+  motivo:
+    | 'pestana'
+    | 'ventana'
+    | 'pantalla_completa'
+    | 'atras'
+    | 'reingreso'
+    | 'webdriver'
+    | 'captura'
+    | 'copiar'
+    | 'impresion'
+    | 'devtools'
+    | 'muy_rapido'
+  penalizado: boolean
+}
+
+/** Inscripción al examen de liberación. Solo la lee el auxiliar. */
+export type LiberacionInscripcionRow = {
+  id: string
+  examen_id: string
+  estudiante_id: string
+  /** sha256 del token del navegador; null = liberado, debe registrar otro. */
+  dispositivo_hash: string | null
+  huella: string | null
+  dispositivo: string | null
+  ip: string | null
+  inscrito_en: string
+  dispositivo_registrado_en: string | null
 }
 
 export type VistaCalificacionesParcialRow = {
@@ -256,26 +312,6 @@ export type VistaCalificacionesParcialRow = {
   nota_asistencia: number
   extras_acumulados: number
   nota_parcial: number
-}
-
-export type LiberacionRow = {
-  id: string
-  nombre: string
-  ru: string
-  paralelo: 'A' | 'B' | 'C' | null
-  nota: number | null
-  horario_seleccionado: string | null
-  estado: 'pendiente' | 'confirmado' | 'en_examen' | 'finalizado' | null
-  // Columnas migradas desde examen_contenido JSONB (Fase 3 de migración)
-  examen_pdf_url: string | null
-  examen_pdf_file_id: string | null
-  // Columnas migradas desde examen_respuesta JSONB (Fase 3 de migración)
-  archivos_respuesta: ArchivoMetadata[] | null
-  drive_folder_id: string | null
-  finalizado_en: string | null
-  // Metadatos
-  confirmado_en: string | null
-  creado_en: string
-  // FK hacia estudiantes (agregado en migración Fase 2)
-  estudiante_id: string | null
+  /** Inscrito en liberación: el parcial cuenta 0. */
+  liberacion: boolean
 }

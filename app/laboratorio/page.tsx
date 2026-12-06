@@ -6,9 +6,8 @@ import { supabase } from '@/lib/supabase'
 import { LaboratorioTabs, LabTab } from '@/components/laboratorio-tabs'
 import { PracticasContent } from '@/app/practicas/page'
 import { PresentarPracticasContent } from '@/app/presentar-practicas/page'
-import { LiberacionContent } from '@/app/liberacion/page'
 
-const VALID_TABS: LabTab[] = ['practicas', 'presentar-practicas', 'liberacion']
+const VALID_TABS: LabTab[] = ['practicas', 'presentar-practicas']
 
 function Spinner() {
   return (
@@ -59,11 +58,6 @@ function LaboratorioInner() {
       {visitedTabs.has('presentar-practicas') && (
         <div hidden={activeTab !== 'presentar-practicas'}>
           <PresentarPracticasContent />
-        </div>
-      )}
-      {visitedTabs.has('liberacion') && (
-        <div hidden={activeTab !== 'liberacion'}>
-          <LiberacionContent />
         </div>
       )}
     </div>

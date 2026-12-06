@@ -17,6 +17,7 @@ import {
   Code,
   CalendarDays,
   ClipboardCheck,
+  GraduationCap,
 } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
@@ -65,6 +66,7 @@ const AUXILIAR_NAV: NavGroup[] = [
       { title: 'Extras', url: '/extras', icon: Star, color: 'text-chart-4' },
       { title: 'Parciales', url: '/parciales', icon: CalendarDays, color: 'text-info' },
       { title: 'Recuperación', url: '/recuperacion/admin', icon: ClipboardCheck, color: 'text-chart-2' },
+      { title: 'Liberación', url: '/liberacion/admin', icon: GraduationCap, color: 'text-chart-4' },
     ],
   },
   {
@@ -96,6 +98,7 @@ const ESTUDIANTE_NAV: NavGroup[] = [
       { title: 'Mis Asistencias', url: '/mis-asistencias', icon: History, color: 'text-chart-3' },
       { title: 'Prácticas', url: '/practicas', icon: Code, color: 'text-info' },
       { title: 'Recuperación', url: '/recuperacion', icon: ClipboardCheck, color: 'text-chart-2' },
+      { title: 'Liberación', url: '/liberacion', icon: GraduationCap, color: 'text-chart-4' },
       { title: 'Clases Grabadas', url: '/clases-grabadas', icon: Video, color: 'text-chart-5' },
     ],
   },

@@ -22,10 +22,10 @@ const PAGE_TITLES: Record<string, string> = {
   '/mis-asistencias': 'Mis Asistencias',
   '/mis-actividades': 'Mis Actividades',
   '/reporte-estudiantes': 'Reporte de Estudiantes',
-  '/reporte-liberacion': 'Reporte de Liberación',
   '/parciales': 'Configurar Parciales',
   '/recuperacion': 'Recuperación',
   '/recuperacion/admin': 'Recuperación · Admin',
+  '/examen': 'Examen',
 }
 
 function getPageTitle(path: string) {

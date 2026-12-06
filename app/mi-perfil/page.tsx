@@ -38,6 +38,7 @@ import {
   CalendarDays,
   Fingerprint,
   BookOpen,
+  GraduationCap,
 } from 'lucide-react'
 
 const PARCIALES: Array<1 | 2 | 3> = [1, 2, 3]
@@ -357,6 +358,19 @@ export default function MiPerfilPage() {
             Cambiar contrasena
           </Button>
         </div>
+
+        {calificacion?.liberacion && (
+          <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
+            <GraduationCap className="mt-0.5 h-5 w-5 shrink-0" />
+            <p>
+              Estás inscrito en el examen de liberación: tus notas anteriores cuentan 0
+              y tu nota final es la del examen
+              {calificacion.nota_liberacion != null
+                ? ` (${Number(calificacion.nota_liberacion).toFixed(2)} pts).`
+                : ', que aún no rendiste.'}
+            </p>
+          </div>
+        )}
 
         <Card className="overflow-hidden border-primary/20 shadow-sm">
           <div className="h-2 bg-gradient-to-r from-primary via-info to-emerald-500" />

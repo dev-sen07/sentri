@@ -10,6 +10,34 @@ export type PreguntaCargada = {
   opciones: string[]
   /** Indice dentro de `opciones`: 0=A ... 3=D */
   correcta: number
+  /** Segundos para responderla; null = sin tiempo propio. */
+  tiempo: number | null
+}
+
+export const TIEMPO_MIN = 5
+export const TIEMPO_MAX = 3600
+
+/**
+ * "tiempo" del JSON a segundos: un número (segundos) o un texto "m:ss" / "90s" /
+ * "2m". undefined si no se puede leer.
+ */
+export function leerTiempo(valor: unknown): number | undefined {
+  if (typeof valor === 'number') return Number.isInteger(valor) ? valor : undefined
+  if (typeof valor !== 'string') return undefined
+  const t = valor.trim().toLowerCase()
+  let m = t.match(/^(\d+):([0-5]\d)$/)
+  if (m) return Number(m[1]) * 60 + Number(m[2])
+  m = t.match(/^(\d+)\s*(s|seg|m|min)?$/)
+  if (m) return Number(m[1]) * (m[2]?.startsWith('m') ? 60 : 1)
+  return undefined
+}
+
+/** 90 → "1:30", 45 → "45 s". */
+export function formatSegundos(segundos: number): string {
+  if (segundos < 60) return `${segundos} s`
+  const m = Math.floor(segundos / 60)
+  const s = segundos % 60
+  return s === 0 ? `${m} min` : `${m}:${String(s).padStart(2, '0')} min`
 }
 
 export const EJEMPLO_JSON = `[
@@ -22,17 +50,20 @@ export const EJEMPLO_JSON = `[
       "print(doble(4))"
     ],
     "opciones": ["8", "4", "\`doble(4)\`", "Error"],
-    "correcta": "A"
+    "correcta": "A",
+    "tiempo": 90
   },
   {
     "pregunta": "¿Qué comando crea una rama nueva en git?",
     "opciones": ["\`git branch\`", "\`git commit\`", "\`git push\`", "\`git status\`"],
-    "correcta": "A"
+    "correcta": "A",
+    "tiempo": "0:45"
   },
   {
     "pregunta": "¿Qué significa HTTP?",
     "opciones": ["Hyper Tool", "HyperText Transfer Protocol", "Host Transfer", "Ninguna"],
-    "correcta": "B"
+    "correcta": "B",
+    "tiempo": 30
   }
 ]`
 
@@ -101,7 +132,22 @@ export function parsearPreguntas(texto: string): {
       errores.push(`${n}: "correcta" debe ser "A", "B", "C" o "D".`)
     }
 
-    if (errores.length === antes) preguntas.push({ enunciado, codigo, opciones, correcta })
+    // Segundos (90) o "1:30". Sin "tiempo", la pregunta solo usa el tiempo general.
+    let tiempo: number | null = null
+    if (fila.tiempo !== undefined && fila.tiempo !== null && fila.tiempo !== '') {
+      const t = leerTiempo(fila.tiempo)
+      if (t === undefined) {
+        errores.push(`${n}: "tiempo" debe ser segundos (90) o minutos:segundos ("1:30").`)
+      } else if (t < TIEMPO_MIN || t > TIEMPO_MAX) {
+        errores.push(`${n}: "tiempo" debe estar entre ${TIEMPO_MIN} segundos y 60 minutos.`)
+      } else {
+        tiempo = t
+      }
+    }
+
+    if (errores.length === antes) {
+      preguntas.push({ enunciado, codigo, opciones, correcta, tiempo })
+    }
   })
 
   return { preguntas: errores.length > 0 ? [] : preguntas, errores }
