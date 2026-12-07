@@ -37,7 +37,7 @@ import {
   ShieldAlert,
   Timer,
 } from 'lucide-react'
-import { MarcaDeAgua, PantallaBloqueo, useModoSeguro } from '@/components/modo-seguro'
+import { AVISO_IA, MarcaDeAgua, PantallaBloqueo, useModoSeguro } from '@/components/modo-seguro'
 
 export type Resultado = {
   estado: 'finalizado'
@@ -681,6 +681,10 @@ export function Examen({
             {actual.pregunta.codigo && (
               <BloqueCodigo codigo={actual.pregunta.codigo} editor />
             )}
+            {/* Junto a la pregunta, para que salga en cualquier foto de ella. */}
+            <p data-aviso-ia className="text-[10px] leading-snug text-muted-foreground/70">
+              {AVISO_IA}
+            </p>
             <div className="space-y-2">
               {actual.pregunta.opciones.map((opcion, pos) => (
                 <OpcionDifuminada
