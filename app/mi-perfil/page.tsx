@@ -306,22 +306,24 @@ export default function MiPerfilPage() {
   const puntosActividades = calificacion?.puntos_actividades ?? 0
   const puntosPresentaciones = calificacion?.puntos_presentaciones ?? 0
   const notaFinal = calificacion?.nota_final ?? 0
+  const notaObtenida = calificacion?.nota_obtenida ?? notaFinal
 
+  // Color y barra por la nota final: con liberación la asistencia cuenta 0.
   const notaColor =
-    notaAsistencia >= 9
+    notaFinal >= 9
       ? 'text-emerald-600 dark:text-emerald-400'
-      : notaAsistencia >= 7
+      : notaFinal >= 7
         ? 'text-blue-600 dark:text-blue-400'
-        : notaAsistencia >= 5
+        : notaFinal >= 5
           ? 'text-yellow-600 dark:text-yellow-400'
           : 'text-purple-600 dark:text-purple-400'
 
   const barColor =
-    notaAsistencia >= 9
+    notaFinal >= 9
       ? 'bg-emerald-500'
-      : notaAsistencia >= 7
+      : notaFinal >= 7
         ? 'bg-blue-500'
-        : notaAsistencia >= 5
+        : notaFinal >= 5
           ? 'bg-yellow-500'
           : 'bg-purple-500'
 
@@ -476,7 +478,7 @@ export default function MiPerfilPage() {
                       </div>
                       <div className="flex justify-between">
                         <span className="text-muted-foreground flex items-center gap-1">
-                          <Star className="w-3 h-3" /> Extras acumulados
+                          <Star className="w-3 h-3" /> Extras del parcial
                         </span>
                         <span className="font-medium text-emerald-600 dark:text-emerald-400">
                           +{pv.extras_acumulados.toFixed(2)}
@@ -497,7 +499,9 @@ export default function MiPerfilPage() {
               Nota Global
             </CardTitle>
             <CardDescription className="text-xs">
-              Asistencia (10 pts) + actividades + presentaciones + extras
+              {calificacion?.liberacion
+                ? 'Nota del examen de liberación'
+                : 'Parcial 1 + Parcial 2 + Parcial 3'}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -505,11 +509,16 @@ export default function MiPerfilPage() {
               <p className={`text-4xl font-bold ${notaColor}`}>
                 {notaFinal.toFixed(2)}
               </p>
+              {notaObtenida > notaFinal && (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Obtuviste {notaObtenida.toFixed(2)}; la nota final llega hasta 10.
+                </p>
+              )}
             </div>
             <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
               <div
                 className={`h-full rounded-full ${barColor}`}
-                style={{ width: `${Math.min((notaAsistencia / 10) * 100, 100)}%` }}
+                style={{ width: `${Math.min((notaFinal / 10) * 100, 100)}%` }}
               />
             </div>
             <div className="grid grid-cols-2 gap-3 text-sm border-t pt-3">

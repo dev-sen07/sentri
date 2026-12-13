@@ -180,12 +180,17 @@ export type VistaCalificacionesRow = {
   puntos_extra: number
   puntos_actividades: number
   puntos_presentaciones: number
-  /** Con liberación: la nota del examen; todo lo demás cuenta 0. */
+  /** nota_obtenida con tope 10: la que vale. */
   nota_final: number
   /** Inscrito en el examen de liberación. */
   liberacion: boolean
   /** null mientras no lo rinda. */
   nota_liberacion: number | null
+  /**
+   * Suma de los parciales, sin tope (los extras pueden pasar de 10). Con
+   * liberación: la nota del examen; lo demás cuenta 0.
+   */
+  nota_obtenida: number
 }
 
 export type PeriodoParcialRow = {
@@ -310,6 +315,10 @@ export type VistaCalificacionesParcialRow = {
   total_clases_parcial: number
   asistencias_presente: number
   nota_asistencia: number
+  /**
+   * Extras, actividades y presentaciones de este parcial (cada punto cuenta en
+   * uno solo, por su fecha). El nombre quedó de cuando eran acumulados.
+   */
   extras_acumulados: number
   nota_parcial: number
   /** Inscrito en liberación: el parcial cuenta 0. */

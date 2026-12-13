@@ -54,7 +54,14 @@ type EstudianteReporte = EstudianteRow & {
   puntosExtra: number
   puntosActividades: number
   puntosPresentaciones: number
+  /** Suma sin tope; puede pasar de 10. */
+  notaObtenida: number
+  /** La obtenida con tope 10. */
   notaFinal: number
+  /** Inscrito en el examen de liberación: su nota final es la del examen. */
+  liberacion: boolean
+  /** null mientras no lo rinda. */
+  notaLiberacion: number | null
   parciales: Record<ParcialKey, ParcialData | null>
 }
 
@@ -65,6 +72,12 @@ type PeriodoInfo = {
 }
 
 const PARCIALES: ParcialKey[] = [1, 2, 3]
+
+/** Columna Liberación: '-' si no está inscrito, 'Sin rendir' si aún no lo dio. */
+function textoLiberacion(est: EstudianteReporte): string {
+  if (!est.liberacion) return '-'
+  return est.notaLiberacion == null ? 'Sin rendir' : est.notaLiberacion.toFixed(2)
+}
 
 function fmtFecha(iso?: string): string {
   if (!iso) return '-'
@@ -144,7 +157,10 @@ export default function ReporteEstudiantesPage() {
             puntosExtra: Number(cal?.puntos_extra) || 0,
             puntosActividades: Number(cal?.puntos_actividades) || 0,
             puntosPresentaciones: Number(cal?.puntos_presentaciones) || 0,
+            notaObtenida: Number(cal?.nota_obtenida) || 0,
             notaFinal: Number(cal?.nota_final) || 0,
+            liberacion: Boolean(cal?.liberacion),
+            notaLiberacion: cal?.nota_liberacion == null ? null : Number(cal.nota_liberacion),
             parciales: parcialesMap.get(est.id) ?? { 1: null, 2: null, 3: null },
           }
         })
@@ -205,14 +221,16 @@ export default function ReporteEstudiantesPage() {
         const pv = est.parciales[filterParcial]
         base['Asistencias'] = `${pv?.asistencias_presente ?? 0}/${pv?.total_clases_parcial ?? 0}`
         base['Pts Asistencia'] = `${(pv?.nota_asistencia ?? 0).toFixed(2)}/${pv?.tope_asistencia_parcial ?? 0}`
-        base['Extras acumulados'] = (pv?.extras_acumulados ?? 0).toFixed(2)
+        base['Extras del parcial'] = (pv?.extras_acumulados ?? 0).toFixed(2)
         base['Nota Parcial'] = (pv?.nota_parcial ?? 0).toFixed(2)
       }
 
-      base['Asistencia global'] = est.notaAsistencia.toFixed(2)
+      base['Asistencia (P1+P2+P3)'] = est.notaAsistencia.toFixed(2)
       base['Extras'] = est.puntosExtra.toFixed(2)
       base['Actividades'] = est.puntosActividades.toFixed(2)
       base['Presentaciones'] = est.puntosPresentaciones.toFixed(2)
+      base['Liberación'] = textoLiberacion(est)
+      base['Nota Obtenida'] = est.notaObtenida.toFixed(2)
       base['Nota Final'] = est.notaFinal.toFixed(2)
       return base
     })
@@ -245,7 +263,7 @@ export default function ReporteEstudiantesPage() {
     if (filterParcial === 'all') {
       tableColumn = [
         'Nro', 'Apellidos y Nombres', 'CI', 'RU', 'Paralelo',
-        'P1', 'P2', 'P3', 'Nota Final',
+        'P1', 'P2', 'P3', 'Liberación', 'Nota Obtenida', 'Nota Final',
       ]
       tableRows = filteredEstudiantes.map((est, i) => [
         i + 1,
@@ -256,12 +274,14 @@ export default function ReporteEstudiantesPage() {
         (est.parciales[1]?.nota_parcial ?? 0).toFixed(2),
         (est.parciales[2]?.nota_parcial ?? 0).toFixed(2),
         (est.parciales[3]?.nota_parcial ?? 0).toFixed(2),
+        textoLiberacion(est),
+        est.notaObtenida.toFixed(2),
         est.notaFinal.toFixed(2),
       ])
     } else {
       tableColumn = [
         'Nro', 'Apellidos y Nombres', 'CI', 'RU', 'Paralelo',
-        'Asist.', 'Pts Asist.', 'Extras', 'Nota Parcial', 'Nota Final',
+        'Asist.', 'Pts Asist.', 'Extras', 'Nota Parcial', 'Liberación', 'Nota Obtenida', 'Nota Final',
       ]
       tableRows = filteredEstudiantes.map((est, i) => {
         const pv = est.parciales[filterParcial]
@@ -275,6 +295,8 @@ export default function ReporteEstudiantesPage() {
           `${(pv?.nota_asistencia ?? 0).toFixed(2)}/${pv?.tope_asistencia_parcial ?? 0}`,
           (pv?.extras_acumulados ?? 0).toFixed(2),
           (pv?.nota_parcial ?? 0).toFixed(2),
+          textoLiberacion(est),
+          est.notaObtenida.toFixed(2),
           est.notaFinal.toFixed(2),
         ]
       })
@@ -384,6 +406,8 @@ export default function ReporteEstudiantesPage() {
                           <TableHead className="text-center font-bold">Nota Parcial</TableHead>
                         </>
                       )}
+                      <TableHead className="text-center">Liberación</TableHead>
+                      <TableHead className="text-center">Nota Obtenida</TableHead>
                       <TableHead className="text-right font-bold text-primary">Nota Final</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -424,6 +448,24 @@ export default function ReporteEstudiantesPage() {
                             )
                           })()
                         )}
+                        <TableCell
+                          className={`text-center ${
+                            est.liberacion
+                              ? 'font-semibold text-amber-700 dark:text-amber-400'
+                              : 'text-muted-foreground'
+                          }`}
+                        >
+                          {textoLiberacion(est)}
+                        </TableCell>
+                        <TableCell
+                          className={`text-center ${
+                            est.notaObtenida > est.notaFinal
+                              ? 'font-semibold text-emerald-600 dark:text-emerald-400'
+                              : ''
+                          }`}
+                        >
+                          {est.notaObtenida.toFixed(2)}
+                        </TableCell>
                         <TableCell className="text-right">
                           <span className="inline-flex items-center justify-center px-3 py-1 rounded-full bg-primary/10 text-primary font-bold">
                             {est.notaFinal.toFixed(2)}
