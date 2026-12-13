@@ -62,6 +62,8 @@ type EstudianteReporte = EstudianteRow & {
   liberacion: boolean
   /** null mientras no lo rinda. */
   notaLiberacion: number | null
+  /** Control de liberación, calculado aparte de la vista (ver `controlLiberacion`). */
+  cuentaLiberacion: CuentaLiberacion
   parciales: Record<ParcialKey, ParcialData | null>
 }
 
@@ -72,6 +74,37 @@ type PeriodoInfo = {
 }
 
 const PARCIALES: ParcialKey[] = [1, 2, 3]
+
+/**
+ * ¿La nota del examen de liberación está en su nota final?
+ * - 'si': la nota final es la del examen (con tope 10).
+ * - 'no': rindió el examen y la nota final es otra (p. ej. le borraron la
+ *   inscripción, o la vista no la toma).
+ * - 'sin_rendir': inscrito y aún no termina el examen.
+ * - null: no tiene nada que ver con la liberación.
+ */
+type CuentaLiberacion = 'si' | 'no' | 'sin_rendir' | null
+
+const TEXTO_CUENTA: Record<Exclude<CuentaLiberacion, null>, string> = {
+  si: 'Sí',
+  no: 'No',
+  sin_rendir: 'Sin rendir',
+}
+
+/**
+ * Se calcula con los intentos del examen, no con la vista: así se ve si la
+ * vista la está tomando.
+ */
+function controlLiberacion(
+  inscrito: boolean,
+  notaExamen: number | undefined,
+  notaFinal: number,
+): CuentaLiberacion {
+  if (notaExamen === undefined) return inscrito ? 'sin_rendir' : null
+  return inscrito && Math.abs(notaFinal - Math.min(notaExamen, 10)) < 0.005 ? 'si' : 'no'
+}
+
+const textoCuenta = (c: CuentaLiberacion) => (c ? TEXTO_CUENTA[c] : '-')
 
 /** Columna Liberación: '-' si no está inscrito, 'Sin rendir' si aún no lo dio. */
 function textoLiberacion(est: EstudianteReporte): string {
@@ -113,18 +146,32 @@ export default function ReporteEstudiantesPage() {
           return
         }
 
-        // 4 queries en paralelo: estudiantes, nota global, notas por parcial, periodos
+        // En paralelo: estudiantes, nota global, notas por parcial, periodos y,
+        // para el control de liberación, los intentos terminados de esos exámenes.
         const [
           { data: estudiantesData },
           { data: calificacionesData },
           { data: parcialesData },
           { data: periodosData },
+          { data: intentosLiberacion },
         ] = await Promise.all([
           supabase.from('estudiantes').select('*').order('apellido', { ascending: true }),
           supabase.from('vista_calificaciones').select('*'),
           supabase.from('vista_calificaciones_parciales').select('*'),
           supabase.from('periodos_parciales').select('parcial, fecha_inicio, fecha_fin').eq('activo', true),
+          supabase
+            .from('recuperacion_intentos')
+            .select('estudiante_id, puntos_obtenidos, recuperaciones!inner(tipo)')
+            .eq('recuperaciones.tipo', 'liberacion')
+            .not('finalizado_en', 'is', null),
         ])
+
+        // Mejor nota de liberación por estudiante, sacada de sus intentos.
+        const notaExamen = new Map<string, number>()
+        intentosLiberacion?.forEach((i) => {
+          const puntos = Number(i.puntos_obtenidos) || 0
+          notaExamen.set(i.estudiante_id, Math.max(notaExamen.get(i.estudiante_id) ?? 0, puntos))
+        })
 
         if (!estudiantesData) return
 
@@ -161,6 +208,11 @@ export default function ReporteEstudiantesPage() {
             notaFinal: Number(cal?.nota_final) || 0,
             liberacion: Boolean(cal?.liberacion),
             notaLiberacion: cal?.nota_liberacion == null ? null : Number(cal.nota_liberacion),
+            cuentaLiberacion: controlLiberacion(
+              Boolean(cal?.liberacion),
+              notaExamen.get(est.id),
+              Number(cal?.nota_final) || 0,
+            ),
             parciales: parcialesMap.get(est.id) ?? { 1: null, 2: null, 3: null },
           }
         })
@@ -230,6 +282,7 @@ export default function ReporteEstudiantesPage() {
       base['Actividades'] = est.puntosActividades.toFixed(2)
       base['Presentaciones'] = est.puntosPresentaciones.toFixed(2)
       base['Liberación'] = textoLiberacion(est)
+      base['¿Cuenta liberación?'] = textoCuenta(est.cuentaLiberacion)
       base['Nota Obtenida'] = est.notaObtenida.toFixed(2)
       base['Nota Final'] = est.notaFinal.toFixed(2)
       return base
@@ -263,7 +316,7 @@ export default function ReporteEstudiantesPage() {
     if (filterParcial === 'all') {
       tableColumn = [
         'Nro', 'Apellidos y Nombres', 'CI', 'RU', 'Paralelo',
-        'P1', 'P2', 'P3', 'Liberación', 'Nota Obtenida', 'Nota Final',
+        'P1', 'P2', 'P3', 'Liberación', '¿Cuenta?', 'Nota Obtenida', 'Nota Final',
       ]
       tableRows = filteredEstudiantes.map((est, i) => [
         i + 1,
@@ -275,13 +328,14 @@ export default function ReporteEstudiantesPage() {
         (est.parciales[2]?.nota_parcial ?? 0).toFixed(2),
         (est.parciales[3]?.nota_parcial ?? 0).toFixed(2),
         textoLiberacion(est),
+        textoCuenta(est.cuentaLiberacion),
         est.notaObtenida.toFixed(2),
         est.notaFinal.toFixed(2),
       ])
     } else {
       tableColumn = [
         'Nro', 'Apellidos y Nombres', 'CI', 'RU', 'Paralelo',
-        'Asist.', 'Pts Asist.', 'Extras', 'Nota Parcial', 'Liberación', 'Nota Obtenida', 'Nota Final',
+        'Asist.', 'Pts Asist.', 'Extras', 'Nota Parcial', 'Liberación', '¿Cuenta?', 'Nota Obtenida', 'Nota Final',
       ]
       tableRows = filteredEstudiantes.map((est, i) => {
         const pv = est.parciales[filterParcial]
@@ -296,6 +350,7 @@ export default function ReporteEstudiantesPage() {
           (pv?.extras_acumulados ?? 0).toFixed(2),
           (pv?.nota_parcial ?? 0).toFixed(2),
           textoLiberacion(est),
+          textoCuenta(est.cuentaLiberacion),
           est.notaObtenida.toFixed(2),
           est.notaFinal.toFixed(2),
         ]
@@ -407,6 +462,12 @@ export default function ReporteEstudiantesPage() {
                         </>
                       )}
                       <TableHead className="text-center">Liberación</TableHead>
+                      <TableHead
+                        className="text-center"
+                        title="Si la nota del examen de liberación es la que quedó como nota final"
+                      >
+                        ¿Cuenta liberación?
+                      </TableHead>
                       <TableHead className="text-center">Nota Obtenida</TableHead>
                       <TableHead className="text-right font-bold text-primary">Nota Final</TableHead>
                     </TableRow>
@@ -456,6 +517,23 @@ export default function ReporteEstudiantesPage() {
                           }`}
                         >
                           {textoLiberacion(est)}
+                        </TableCell>
+                        <TableCell className="text-center">
+                          {est.cuentaLiberacion ? (
+                            <span
+                              className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${
+                                est.cuentaLiberacion === 'si'
+                                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-400'
+                                  : est.cuentaLiberacion === 'no'
+                                    ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-400'
+                                    : 'bg-muted text-muted-foreground'
+                              }`}
+                            >
+                              {TEXTO_CUENTA[est.cuentaLiberacion]}
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground">-</span>
+                          )}
                         </TableCell>
                         <TableCell
                           className={`text-center ${
