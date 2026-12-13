@@ -320,15 +320,17 @@ export function MarcaDeAgua({ texto }: { texto: string }) {
 }
 
 /** Sin mover el mouse, la página llega a blanco en este tiempo. */
-const MS_HASTA_BLANCO = 6000
+const MS_HASTA_BLANCO = 10000
 /** Quieto este rato tras el último movimiento, empieza a desvanecerse. */
 const MS_PAUSA = 100
 /** Desenfoque del examen cuando ya está en blanco. */
 const BLUR_MAX_PX = 14
+/** Empieza suave y acelera al final: los primeros segundos casi no se nota. */
+const CURVA = 'cubic-bezier(0.55, 0, 1, 0.45)'
 
 /**
  * Velo por inactividad: con el mouse quieto, el examen se desenfoca y se cubre
- * de blanco poco a poco hasta desaparecer en 6 s. Cualquier movimiento lo
+ * de blanco poco a poco hasta desaparecer en 10 s. Cualquier movimiento lo
  * devuelve al instante. Así la pregunta no queda nítida esperando una captura o
  * una foto: hay que estar moviendo el mouse para verla.
  *
@@ -358,7 +360,7 @@ export function VeloInactividad({
     const dedos = new Set<number>()
 
     const desvanecer = (si: boolean) => {
-      const curva = `${MS_HASTA_BLANCO}ms linear`
+      const curva = `${MS_HASTA_BLANCO}ms ${CURVA}`
       c.style.transition = si ? `filter ${curva}` : 'none'
       v.style.transition = si ? `opacity ${curva}` : 'none'
       c.style.filter = `blur(${si ? BLUR_MAX_PX : 0}px)`
