@@ -37,7 +37,13 @@ import {
   ShieldAlert,
   Timer,
 } from 'lucide-react'
-import { AVISO_IA, MarcaDeAgua, PantallaBloqueo, useModoSeguro } from '@/components/modo-seguro'
+import {
+  AVISO_IA,
+  MarcaDeAgua,
+  PantallaBloqueo,
+  useModoSeguro,
+  VeloInactividad,
+} from '@/components/modo-seguro'
 
 export type Resultado = {
   estado: 'finalizado'
@@ -256,6 +262,7 @@ export function Examen({
   onResultado,
   dispositivo,
   nombre = 'la recuperación',
+  desvanecerSinMouse = false,
 }: {
   inicial: PreguntaEnCurso
   onResultado: (r: Resultado) => void
@@ -263,6 +270,8 @@ export function Examen({
   dispositivo?: string
   /** Para los textos: '¿Finalizar la recuperación?' */
   nombre?: string
+  /** Sin mover el mouse, la página se desvanece hasta quedar en blanco. */
+  desvanecerSinMouse?: boolean
 }) {
   const intentoId = inicial.intento_id
   const clavePendiente = `recuperacion:${intentoId}:pendiente`
@@ -558,6 +567,7 @@ export function Examen({
         onVolver={seguro.volver}
       />
     )}
+    <VeloInactividad activo={desvanecerSinMouse}>
     <main className="relative mx-auto w-full max-w-3xl select-none px-4 pb-8 [-webkit-touch-callout:none]">
       <div className="sticky top-0 z-10 -mx-4 mb-4 border-b border-border bg-background/95 px-4 pb-3 pt-3 backdrop-blur">
         <div className="flex items-center justify-between gap-3">
@@ -628,6 +638,17 @@ export function Examen({
           <span className="hidden pointer-coarse:inline">
             Mantén presionado un inciso para leerlo; toque corto para elegirlo.
           </span>{' '}
+          {desvanecerSinMouse && (
+            <>
+              <span className="pointer-coarse:hidden">
+                Mantén el mouse en movimiento: si lo dejas quieto, la página se
+                desvanece.
+              </span>
+              <span className="hidden pointer-coarse:inline">
+                Si la página se desvanece, toca la pantalla.
+              </span>{' '}
+            </>
+          )}
           <strong className="font-semibold">No hay vuelta atrás.</strong>
         </p>
       </div>
@@ -786,6 +807,7 @@ export function Examen({
         </AlertDialogContent>
       </AlertDialog>
     </main>
+    </VeloInactividad>
     </div>
   )
 }

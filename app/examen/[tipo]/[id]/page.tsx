@@ -257,6 +257,7 @@ export default function PaginaExamen() {
           onResultado={onResultado}
           dispositivo={token}
           nombre={NOMBRE[tipo]}
+          desvanecerSinMouse={tipo === 'liberacion'}
         />
       </div>
     )

@@ -11,7 +11,7 @@
  * deja constancia para el auxiliar.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { supabase } from '@/lib/supabase'
 import { Button } from '@/components/ui/button'
 import { ShieldAlert } from 'lucide-react'
@@ -316,5 +316,111 @@ export function MarcaDeAgua({ texto }: { texto: string }) {
       className="pointer-events-none fixed inset-0 z-[5] select-none"
       style={{ backgroundImage: `url("data:image/svg+xml,${encodeURIComponent(svg)}")` }}
     />
+  )
+}
+
+/** Sin mover el mouse, la página llega a blanco en este tiempo. */
+const MS_HASTA_BLANCO = 6000
+/** Quieto este rato tras el último movimiento, empieza a desvanecerse. */
+const MS_PAUSA = 100
+/** Desenfoque del examen cuando ya está en blanco. */
+const BLUR_MAX_PX = 14
+
+/**
+ * Velo por inactividad: con el mouse quieto, el examen se desenfoca y se cubre
+ * de blanco poco a poco hasta desaparecer en 6 s. Cualquier movimiento lo
+ * devuelve al instante. Así la pregunta no queda nítida esperando una captura o
+ * una foto: hay que estar moviendo el mouse para verla.
+ *
+ * En celulares (sin mouse) mantener el dedo en la pantalla cuenta como
+ * movimiento, y también tocar o desplazarse.
+ *
+ * Se anima con estilos directos y no con estado de React: el mouse dispara
+ * decenas de eventos por segundo.
+ */
+export function VeloInactividad({
+  activo,
+  children,
+}: {
+  activo: boolean
+  children: ReactNode
+}) {
+  const contenido = useRef<HTMLDivElement>(null)
+  const velo = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const c = contenido.current
+    const v = velo.current
+    if (!activo || !c || !v) return
+
+    let espera: ReturnType<typeof setTimeout> | null = null
+    let nitido = true
+    const dedos = new Set<number>()
+
+    const desvanecer = (si: boolean) => {
+      const curva = `${MS_HASTA_BLANCO}ms linear`
+      c.style.transition = si ? `filter ${curva}` : 'none'
+      v.style.transition = si ? `opacity ${curva}` : 'none'
+      c.style.filter = `blur(${si ? BLUR_MAX_PX : 0}px)`
+      v.style.opacity = si ? '1' : '0'
+    }
+
+    const actividad = () => {
+      if (espera) clearTimeout(espera)
+      if (!nitido) {
+        desvanecer(false)
+        nitido = true
+      }
+      espera = setTimeout(() => {
+        espera = null
+        if (dedos.size > 0) return // dedo apoyado: sigue nítido
+        nitido = false
+        desvanecer(true)
+      }, MS_PAUSA)
+    }
+    const apoyar = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') dedos.add(e.pointerId)
+      actividad()
+    }
+    const soltar = (e: PointerEvent) => {
+      dedos.delete(e.pointerId)
+      actividad()
+    }
+
+    desvanecer(false)
+    actividad()
+    const opciones = { passive: true, capture: true }
+    window.addEventListener('pointermove', actividad, opciones)
+    window.addEventListener('wheel', actividad, opciones)
+    window.addEventListener('scroll', actividad, opciones)
+    window.addEventListener('pointerdown', apoyar, opciones)
+    window.addEventListener('pointerup', soltar, opciones)
+    window.addEventListener('pointercancel', soltar, opciones)
+    return () => {
+      if (espera) clearTimeout(espera)
+      window.removeEventListener('pointermove', actividad, opciones)
+      window.removeEventListener('wheel', actividad, opciones)
+      window.removeEventListener('scroll', actividad, opciones)
+      window.removeEventListener('pointerdown', apoyar, opciones)
+      window.removeEventListener('pointerup', soltar, opciones)
+      window.removeEventListener('pointercancel', soltar, opciones)
+      desvanecer(false)
+    }
+  }, [activo])
+
+  if (!activo) return <>{children}</>
+
+  return (
+    <>
+      <div ref={contenido}>{children}</div>
+      {/* Fuera del contenido: un fixed dentro de un filtro quedaría atrapado. */}
+      <div
+        ref={velo}
+        aria-hidden="true"
+        data-velo
+        className="pointer-events-none fixed inset-0 z-[90] bg-white"
+        style={{ opacity: 0 }}
+      />
+    </>
   )
 }
